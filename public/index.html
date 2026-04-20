@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Depth-Temperature Monitor</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 10px; background: #f0f0f0; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    h1 { margin: 0; color: #333; font-size: 20px; }
+    .nav { display: flex; gap: 5px; }
+    .nav a { padding: 5px 12px; font-size: 14px; background: #2196F3; color: white; text-decoration: none; border-radius: 3px; }
+    .nav a.active { background: #1565C0; }
+    .chart-container { width: 85%; margin: 0 auto; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    .sliders { display: flex; gap: 20px; justify-content: center; margin-bottom: 10px; flex-wrap: wrap; }
+    .slider-group { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .slider-group label { font-size: 14px; font-weight: bold; }
+    .slider-group input[type="range"] { width: 200px; }
+    .slider-group span { font-size: 12px; color: #666; }
+    .status { color: #4CAF50; font-size: 12px; text-align: center; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Depth-Temperature Curve</h1>
+    <div class="nav">
+      <a href="/" class="active">Real-time</a>
+      <a href="/history.html">History</a>
+      <a href="#" onclick="logout()">Logout</a>
+    </div>
+  </div>
+  <div class="sliders">
+    <div class="slider-group">
+      <label>X Axis (Depth)</label>
+      <input type="range" id="xMin" min="0" max="1000" value="0" oninput="updateChart()">
+      <span>Min: <span id="xMinVal">0</span>m</span>
+      <input type="range" id="xMax" min="0" max="1000" value="1000" oninput="updateChart()">
+      <span>Max: <span id="xMaxVal">1000</span>m</span>
+    </div>
+    <div class="slider-group">
+      <label>Y Axis (Temperature)</label>
+      <input type="range" id="yMin" min="0" max="50" value="10" oninput="updateChart()">
+      <span>Min: <span id="yMinVal">10</span>°C</span>
+      <input type="range" id="yMax" min="0" max="50" value="40" oninput="updateChart()">
+      <span>Max: <span id="yMaxVal">40</span>°C</span>
+    </div>
+  </div>
+  <div class="status">● Live</div>
+  <div class="chart-container">
+    <canvas id="tempChart"></canvas>
+  </div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      window.location.href = '/login.html';
+    }
+
+    function logout() {
+      localStorage.removeItem('token');
+      window.location.href = '/login.html';
+    }
+
+    const ctx = document.getElementById('tempChart').getContext('2d');
+    let chart;
+
+    function initChart() {
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Temperature (°C)',
+            data: [],
+            borderColor: '#2196F3',
+            backgroundColor: 'rgba(33, 150, 243, 0.1)',
+            borderWidth: 2,
+            tension: 0.4,
+            fill: false,
+            pointRadius: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          animation: { duration: 0 },
+          scales: {
+            x: { 
+              type: 'linear',
+              title: { display: true, text: 'Depth (m)' },
+              min: 0,
+              max: 1000
+            },
+            y: { 
+              title: { display: true, text: 'Temperature (°C)' },
+              min: 10,
+              max: 40
+            }
+          }
+        }
+      });
+    }
+
+    function updateChart() {
+      const xMin = parseInt(document.getElementById('xMin').value);
+      const xMax = parseInt(document.getElementById('xMax').value);
+      const yMin = parseInt(document.getElementById('yMin').value);
+      const yMax = parseInt(document.getElementById('yMax').value);
+
+      if (xMin >= xMax) return;
+      if (yMin >= yMax) return;
+
+      document.getElementById('xMinVal').textContent = xMin;
+      document.getElementById('xMaxVal').textContent = xMax;
+      document.getElementById('yMinVal').textContent = yMin;
+      document.getElementById('yMaxVal').textContent = yMax;
+
+      chart.options.scales.x.min = xMin;
+      chart.options.scales.x.max = xMax;
+      chart.options.scales.y.min = yMin;
+      chart.options.scales.y.max = yMax;
+      chart.update();
+    }
+
+    initChart();
+
+    socket.on('init', (msg) => {
+      const depths = Object.keys(msg.temps).map(Number).sort((a, b) => a - b);
+      const temps = depths.map(d => msg.temps[d]);
+      chart.data.labels = depths;
+      chart.data.datasets[0].data = depths.map((d, i) => ({ x: d, y: temps[i] }));
+      chart.update();
+    });
+
+    socket.on('temperature', (msg) => {
+      const depths = Object.keys(msg.temps).map(Number).sort((a, b) => a - b);
+      const temps = depths.map(d => msg.temps[d]);
+      chart.data.labels = depths;
+      chart.data.datasets[0].data = depths.map((d, i) => ({ x: d, y: temps[i] }));
+      chart.update();
+    });
+  </script>
+</body>
+</html>
